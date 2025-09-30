@@ -1,16 +1,8 @@
-# Visual Studio temporary files
 .vs/
-
-# Build results
-[Bb]in/
-[Oo]bj/
-
-# User-specific files
+bin/
+obj/
 *.user
 *.suo
-
-# Rider files
-.idea/
-
-# secrets.json
-**/secrets.json 
+*.exe
+*.dll
+*.log
