@@ -332,8 +332,12 @@ namespace ShopApi.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
-                    b.Property<int>("ProductId")
-                        .HasColumnType("int");
+                    b.Property<decimal>("PricePerPiece")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("ProductId")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
 
                     b.Property<string>("ProductName")
                         .IsRequired()
@@ -341,10 +345,10 @@ namespace ShopApi.Migrations
                         .HasColumnType("nvarchar(100)");
 
                     b.Property<decimal>("RecordStock")
-                        .HasColumnType("decimal(18, 2)");
+                        .HasColumnType("decimal(18,2)");
 
-                    b.Property<int>("StockAvailable")
-                        .HasColumnType("int");
+                    b.Property<decimal>("StockAvailable")
+                        .HasColumnType("decimal(18,2)");
 
                     b.HasKey("Id");
 
@@ -357,34 +361,38 @@ namespace ShopApi.Migrations
                         new
                         {
                             Id = 1,
-                            ProductId = 101,
+                            PricePerPiece = 1200.00m,
+                            ProductId = 101m,
                             ProductName = "Laptop Pro",
                             RecordStock = 1200.00m,
-                            StockAvailable = 15
+                            StockAvailable = 15m
                         },
                         new
                         {
                             Id = 2,
-                            ProductId = 102,
+                            PricePerPiece = 25.50m,
+                            ProductId = 102m,
                             ProductName = "Wireless Mouse",
                             RecordStock = 25.50m,
-                            StockAvailable = 50
+                            StockAvailable = 50m
                         },
                         new
                         {
                             Id = 3,
-                            ProductId = 103,
+                            PricePerPiece = 75.00m,
+                            ProductId = 103m,
                             ProductName = "Mechanical Keyboard",
                             RecordStock = 75.00m,
-                            StockAvailable = 30
+                            StockAvailable = 30m
                         },
                         new
                         {
                             Id = 4,
-                            ProductId = 104,
+                            PricePerPiece = 450.00m,
+                            ProductId = 104m,
                             ProductName = "4K Monitor",
                             RecordStock = 450.00m,
-                            StockAvailable = 8
+                            StockAvailable = 8m
                         });
                 });
 

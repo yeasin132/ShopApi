@@ -18,9 +18,15 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser> // CORREC
     {
         base.OnModelCreating(modelBuilder);
 
-        modelBuilder.Entity<InventoryItem>()
-            .HasIndex(i => i.ProductId)
-            .IsUnique();
+        // ensure the ProductId column maps to decimal(18,2)
+        modelBuilder.Entity<InventoryItem>(b =>
+        {
+            b.HasIndex(i => i.ProductId).IsUnique();
+
+            b.Property(i => i.ProductId)
+             .HasColumnType("decimal(18,2)")
+             .HasPrecision(18,2);
+        });
 
         modelBuilder.Entity<Customer>().HasData(
             new Customer { Id = 1, Name = "John Doe", Email = "john.doe@example.com", Phone = "123-456-7890" },
@@ -28,10 +34,10 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser> // CORREC
         );
 
         modelBuilder.Entity<InventoryItem>().HasData(
-            new InventoryItem { Id = 1, ProductId = 101, ProductName = "Laptop Pro", StockAvailable = 15, RecordStock = 1200.00m },
-            new InventoryItem { Id = 2, ProductId = 102, ProductName = "Wireless Mouse", StockAvailable = 50, RecordStock = 25.50m },
-            new InventoryItem { Id = 3, ProductId = 103, ProductName = "Mechanical Keyboard", StockAvailable = 30, RecordStock = 75.00m },
-            new InventoryItem { Id = 4, ProductId = 104, ProductName = "4K Monitor", StockAvailable = 8, RecordStock = 450.00m }
+            new InventoryItem { Id = 1, ProductId = 101m, ProductName = "Laptop Pro", StockAvailable = 15m, RecordStock = 1200.00m, PricePerPiece = 1200.00m },
+            new InventoryItem { Id = 2, ProductId = 102m, ProductName = "Wireless Mouse", StockAvailable = 50m, RecordStock = 25.50m, PricePerPiece = 25.50m },
+            new InventoryItem { Id = 3, ProductId = 103m, ProductName = "Mechanical Keyboard", StockAvailable = 30m, RecordStock = 75.00m, PricePerPiece = 75.00m },
+            new InventoryItem { Id = 4, ProductId = 104m, ProductName = "4K Monitor", StockAvailable = 8m, RecordStock = 450.00m, PricePerPiece = 450.00m }
         );
     }
 }

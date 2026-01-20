@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using ShopApi.Data;
 using ShopApi.DTOs;
 using ShopApi.Models;
+using ShopApi.Services;
 
 namespace ShopApi.Controllers;
 
@@ -11,10 +12,14 @@ namespace ShopApi.Controllers;
 public class BillController : ControllerBase
 {
     private readonly ApplicationDbContext _context;
+    private readonly IPdfService _pdfService;
+    private readonly IEmailService _emailService;
 
-    public BillController(ApplicationDbContext context)
+    public BillController(ApplicationDbContext context, IPdfService pdfService, IEmailService emailService)
     {
         _context = context;
+        _pdfService = pdfService;
+        _emailService = emailService;
     }
 
     [HttpGet]
@@ -64,10 +69,10 @@ public class BillController : ControllerBase
                 InventoryItemId = inventoryItem.Id,
                 ItemName = inventoryItem.ProductName,
                 Quantity = itemDto.Quantity,
-                Price = itemDto.Price
+                Price = inventoryItem.PricePerPiece
             });
 
-            totalAmount += itemDto.Quantity * itemDto.Price;
+            totalAmount += itemDto.Quantity * inventoryItem.PricePerPiece;
         }
 
         // 3. Create the Bill
@@ -82,6 +87,21 @@ public class BillController : ControllerBase
 
         _context.Bills.Add(newBill);
         await _context.SaveChangesAsync();
+
+        // 4. Generate PDF and send email in background for better responsiveness
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                var pdfPath = await _pdfService.GenerateBillPdfAsync(newBill);
+                await _emailService.SendBillEmailAsync(newBill, pdfPath);
+            }
+            catch (Exception ex)
+            {
+                // Log the error but don't fail the bill creation
+                Console.WriteLine($"Error generating PDF or sending email: {ex.Message}");
+            }
+        });
 
         return CreatedAtAction(nameof(GetBills), new { id = newBill.Id }, newBill);
     }

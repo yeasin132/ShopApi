@@ -12,8 +12,8 @@ using ShopApi.Data;
 namespace ShopApi.Migrations
 {
     [DbContext(typeof(ApplicationDbContext))]
-    [Migration("20251010121535_InitialCreate")]
-    partial class InitialCreate
+    [Migration("20251015071623_AddPricePerPieceFinal")]
+    partial class AddPricePerPieceFinal
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -237,16 +237,11 @@ namespace ShopApi.Migrations
                     b.Property<int>("CustomerId")
                         .HasColumnType("int");
 
-                    b.Property<string>("CustomerName")
-                        .IsRequired()
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<string>("PaymentMethod")
-                        .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
 
                     b.Property<decimal>("TotalAmount")
-                        .HasColumnType("decimal(18,2)");
+                        .HasColumnType("decimal(18, 2)");
 
                     b.HasKey("Id");
 
@@ -266,12 +261,15 @@ namespace ShopApi.Migrations
                     b.Property<int>("BillId")
                         .HasColumnType("int");
 
+                    b.Property<int>("InventoryItemId")
+                        .HasColumnType("int");
+
                     b.Property<string>("ItemName")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<decimal>("Price")
-                        .HasColumnType("decimal(18,2)");
+                        .HasColumnType("decimal(18, 2)");
 
                     b.Property<int>("Quantity")
                         .HasColumnType("int");
@@ -279,6 +277,8 @@ namespace ShopApi.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("BillId");
+
+                    b.HasIndex("InventoryItemId");
 
                     b.ToTable("BillItems");
                 });
@@ -293,19 +293,38 @@ namespace ShopApi.Migrations
 
                     b.Property<string>("Email")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
 
                     b.Property<string>("Name")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
 
                     b.Property<string>("Phone")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
 
                     b.HasKey("Id");
 
                     b.ToTable("Customers");
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            Email = "john.doe@example.com",
+                            Name = "John Doe",
+                            Phone = "123-456-7890"
+                        },
+                        new
+                        {
+                            Id = 2,
+                            Email = "jane.smith@example.com",
+                            Name = "Jane Smith",
+                            Phone = "098-765-4321"
+                        });
                 });
 
             modelBuilder.Entity("ShopApi.Models.InventoryItem", b =>
@@ -316,22 +335,68 @@ namespace ShopApi.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
-                    b.Property<int>("ProductId")
-                        .HasColumnType("int");
+                    b.Property<decimal>("PricePerPiece")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("ProductId")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
 
                     b.Property<string>("ProductName")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
 
-                    b.Property<int>("RecordStock")
-                        .HasColumnType("int");
+                    b.Property<decimal>("RecordStock")
+                        .HasColumnType("decimal(18,2)");
 
-                    b.Property<int>("StockAvailable")
-                        .HasColumnType("int");
+                    b.Property<decimal>("StockAvailable")
+                        .HasColumnType("decimal(18,2)");
 
                     b.HasKey("Id");
 
+                    b.HasIndex("ProductId")
+                        .IsUnique();
+
                     b.ToTable("InventoryItems");
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            PricePerPiece = 1200.00m,
+                            ProductId = 101m,
+                            ProductName = "Laptop Pro",
+                            RecordStock = 1200.00m,
+                            StockAvailable = 15m
+                        },
+                        new
+                        {
+                            Id = 2,
+                            PricePerPiece = 25.50m,
+                            ProductId = 102m,
+                            ProductName = "Wireless Mouse",
+                            RecordStock = 25.50m,
+                            StockAvailable = 50m
+                        },
+                        new
+                        {
+                            Id = 3,
+                            PricePerPiece = 75.00m,
+                            ProductId = 103m,
+                            ProductName = "Mechanical Keyboard",
+                            RecordStock = 75.00m,
+                            StockAvailable = 30m
+                        },
+                        new
+                        {
+                            Id = 4,
+                            PricePerPiece = 450.00m,
+                            ProductId = 104m,
+                            ProductName = "4K Monitor",
+                            RecordStock = 450.00m,
+                            StockAvailable = 8m
+                        });
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<string>", b =>
@@ -390,7 +455,7 @@ namespace ShopApi.Migrations
                     b.HasOne("ShopApi.Models.Customer", "Customer")
                         .WithMany()
                         .HasForeignKey("CustomerId")
-                        .OnDelete(DeleteBehavior.Restrict)
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
                     b.Navigation("Customer");
@@ -404,7 +469,15 @@ namespace ShopApi.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("ShopApi.Models.InventoryItem", "InventoryItem")
+                        .WithMany()
+                        .HasForeignKey("InventoryItemId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
                     b.Navigation("Bill");
+
+                    b.Navigation("InventoryItem");
                 });
 
             modelBuilder.Entity("ShopApi.Models.Bill", b =>

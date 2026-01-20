@@ -1,112 +1,131 @@
-﻿using System.IdentityModel.Tokens.Jwt;
-using System.Security.Claims;
-using System.Text;
-using Microsoft.AspNetCore.Authentication;
+﻿using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.Google;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.IdentityModel.Tokens;
-using ShopApi.DTOs; // CORRECTED USING
-using ShopApi.Models; // CORRECTED USING
+using ShopApi.Data;
+using ShopApi.DTOs;
+using ShopApi.Models;
+using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
+using System.Text;
 
-namespace ShopApi.Controllers; // CORRECTED NAMESPACE
-
-[Route("api/[controller]")]
-[ApiController]
-public class AuthController : ControllerBase
+namespace ShopApi.Controllers
 {
-    private readonly UserManager<ApplicationUser> _userManager;
-    private readonly IConfiguration _config;
-
-    public AuthController(UserManager<ApplicationUser> userManager, IConfiguration config)
+    [Route("api/[controller]")]
+    [ApiController]
+    public class AuthController : ControllerBase
     {
-        _userManager = userManager;
-        _config = config;
-    }
+        private readonly IConfiguration _config;
+        private readonly UserManager<ApplicationUser> _userManager;
+        private readonly SignInManager<ApplicationUser> _signInManager;
+        private readonly ApplicationDbContext _context;
 
-    [HttpPost("register")]
-    public async Task<IActionResult> Register([FromBody] RegisterDto registerDto)
-    {
-        var userExists = await _userManager.FindByEmailAsync(registerDto.Email);
-        if (userExists != null)
-            return BadRequest("User already exists");
-
-        var user = new ApplicationUser { UserName = registerDto.Email, Email = registerDto.Email };
-        var result = await _userManager.CreateAsync(user, registerDto.Password);
-
-        if (result.Succeeded)
-            return Ok("User created successfully");
-
-        return BadRequest(result.Errors);
-    }
-
-    [HttpPost("login")]
-    public async Task<IActionResult> Login([FromBody] LoginDto loginDto)
-    {
-        var user = await _userManager.FindByEmailAsync(loginDto.Email);
-        if (user != null && await _userManager.CheckPasswordAsync(user, loginDto.Password))
+        public AuthController(IConfiguration config, UserManager<ApplicationUser> userManager, SignInManager<ApplicationUser> signInManager, ApplicationDbContext context)
         {
-            var token = GenerateJwtToken(user);
-            return Ok(new AuthResponseDto(token));
-        }
-        return Unauthorized("Invalid email or password");
-    }
-
-    [HttpGet("google-login")]
-    public IActionResult GoogleLogin()
-    {
-        var properties = new AuthenticationProperties
-        {
-            RedirectUri = Url.Action(nameof(GoogleCallback))
-        };
-        return Challenge(properties, GoogleDefaults.AuthenticationScheme);
-    }
-
-    [HttpGet("google-callback")]
-    public async Task<IActionResult> GoogleCallback()
-    {
-        var result = await HttpContext.AuthenticateAsync(GoogleDefaults.AuthenticationScheme);
-        if (result?.Succeeded != true)
-            return BadRequest("Error authenticating with Google");
-
-        var email = result.Principal.FindFirstValue(ClaimTypes.Email);
-        if (string.IsNullOrEmpty(email))
-            return BadRequest("Could not retrieve email from Google");
-
-        var user = await _userManager.FindByEmailAsync(email);
-        if (user == null)
-        {
-            user = new ApplicationUser { UserName = email, Email = email };
-            var createUserResult = await _userManager.CreateAsync(user);
-            if (!createUserResult.Succeeded)
-                return BadRequest(createUserResult.Errors);
+            _config = config;
+            _userManager = userManager;
+            _signInManager = signInManager;
+            _context = context;
         }
 
-        var token = GenerateJwtToken(user);
-        return Redirect($"http://localhost:4200/auth-callback?token={token}");
-    }
-
-    private string GenerateJwtToken(ApplicationUser user)
-    {
-        var claims = new List<Claim>
+        // Register endpoint
+        [HttpPost("register")]
+        public async Task<IActionResult> Register([FromBody] RegisterDto registerDto)
         {
-            new(JwtRegisteredClaimNames.Sub, user.Id),
-            new(JwtRegisteredClaimNames.Email, user.Email!),
-            new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
-        };
+            if (!ModelState.IsValid)
+                return BadRequest(ModelState);
 
-        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_config["Jwt:Key"]!));
-        var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
-        var expires = DateTime.UtcNow.AddDays(7);
+            var user = new ApplicationUser { UserName = registerDto.Email, Email = registerDto.Email };
+            var result = await _userManager.CreateAsync(user, registerDto.Password);
 
-        var token = new JwtSecurityToken(
-            issuer: _config["Jwt:Issuer"],
-            audience: _config["Jwt:Audience"],
-            claims: claims,
-            expires: expires,
-            signingCredentials: creds
-        );
+            if (!result.Succeeded)
+                return BadRequest(result.Errors);
 
-        return new JwtSecurityTokenHandler().WriteToken(token);
+            return Ok(new AuthResponseDto(GenerateJwtToken(user.Email!)));
+        }
+
+        // Login endpoint
+        [HttpPost("login")]
+        public async Task<IActionResult> Login([FromBody] LoginDto loginDto)
+        {
+            if (!ModelState.IsValid)
+                return BadRequest(ModelState);
+
+            var user = await _userManager.FindByEmailAsync(loginDto.Email);
+            if (user == null)
+                return Unauthorized("Invalid credentials");
+
+            var result = await _signInManager.CheckPasswordSignInAsync(user, loginDto.Password, false);
+            if (!result.Succeeded)
+                return Unauthorized("Invalid credentials");
+
+            return Ok(new AuthResponseDto(GenerateJwtToken(user.Email)));
+        }
+
+        // STEP 1: Redirect to Google for login
+        [HttpGet("google-login")]
+        public IActionResult GoogleLogin()
+        {
+            var properties = new AuthenticationProperties
+            {
+                RedirectUri = Url.Action("GoogleResponse", "Auth"),
+                IsPersistent = true
+            };
+            return Challenge(properties, GoogleDefaults.AuthenticationScheme);
+        }
+
+        // STEP 2: Handle Google callback after login
+        [HttpGet("google-response")]
+        public async Task<IActionResult> GoogleResponse()
+        {
+            var result = await HttpContext.AuthenticateAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+            if (!result.Succeeded)
+                return BadRequest("External authentication failed.");
+
+            var claims = result.Principal?.Identities?.FirstOrDefault()?.Claims;
+            var email = claims?.FirstOrDefault(c => c.Type == ClaimTypes.Email)?.Value;
+
+            if (string.IsNullOrEmpty(email))
+                return BadRequest("Email not found in Google profile.");
+
+            // Check if user exists, if not create one
+            var user = await _userManager.FindByEmailAsync(email);
+            if (user == null)
+            {
+                user = new ApplicationUser { UserName = email, Email = email };
+                var createResult = await _userManager.CreateAsync(user);
+                if (!createResult.Succeeded)
+                    return BadRequest("Failed to create user account.");
+            }
+
+            var token = GenerateJwtToken(email);
+
+            // Redirect user back to Angular app with JWT
+            return Redirect($"http://localhost:4200/login-success?token={token}");
+        }
+
+        // STEP 3: Generate JWT
+        private string GenerateJwtToken(string email)
+        {
+            var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_config["Jwt:Key"]));
+            var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
+
+            var claims = new[]
+            {
+                new Claim(ClaimTypes.Email, email)
+            };
+
+            var token = new JwtSecurityToken(
+                issuer: _config["Jwt:Issuer"],
+                audience: _config["Jwt:Audience"],
+                claims: claims,
+                expires: DateTime.UtcNow.AddHours(3),
+                signingCredentials: creds
+            );
+
+            return new JwtSecurityTokenHandler().WriteToken(token);
+        }
     }
 }

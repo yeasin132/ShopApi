@@ -1,7 +1,6 @@
 ﻿using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
-using ShopApi.Data; // CORRECTED NAMESPACE
-using ShopApi.Models;
+using ShopApi.Services;
+using ShopApi.Models.Dtos;
 
 namespace ShopApi.Controllers;
 
@@ -9,80 +8,56 @@ namespace ShopApi.Controllers;
 [ApiController]
 public class InventoryController : ControllerBase
 {
-    // CORRECTED: Removed the incorrect 'ShopAuthApi.Data' prefix
-    private readonly ApplicationDbContext _context;
+    // SRP: Controller handles HTTP concerns only and delegates business logic to the service.
+    // DIP: Depends on IInventoryService (abstraction) instead of a concrete DbContext.
+    private readonly IInventoryService _service;
 
-    public InventoryController(ApplicationDbContext context)
+    public InventoryController(IInventoryService service)
     {
-        _context = context;
+        _service = service;
     }
 
     [HttpGet]
-    public async Task<ActionResult<IEnumerable<InventoryItem>>> GetInventoryItems()
+    public async Task<ActionResult<IEnumerable<InventoryItemDto>>> GetInventoryItems()
     {
-        return await _context.InventoryItems.OrderBy(i => i.ProductId).ToListAsync();
+        var items = await _service.GetAllAsync();
+        return Ok(items);
     }
 
     [HttpPost]
-    public async Task<ActionResult<InventoryItem>> AddInventoryItem(InventoryItem item)
+    public async Task<ActionResult<InventoryItemDto>> AddInventoryItem(InventoryItemDto item)
     {
-        if (await _context.InventoryItems.AnyAsync(i => i.ProductId == item.ProductId))
+        var added = await _service.AddAsync(item);
+        if (added is null)
         {
             return Conflict("An inventory item with this Product ID already exists.");
         }
 
-        _context.InventoryItems.Add(item);
-        await _context.SaveChangesAsync();
-        return CreatedAtAction(nameof(GetInventoryItems), new { id = item.Id }, item);
+        return CreatedAtAction(nameof(GetInventoryItems), new { id = added.Id }, added);
     }
 
     [HttpPut("{productId}")]
-    public async Task<IActionResult> UpdateInventoryItem(int productId, InventoryItem item)
+    public async Task<IActionResult> UpdateInventoryItem(decimal productId, InventoryItemDto item)
     {
         if (productId != item.ProductId)
         {
             return BadRequest("Product ID in URL must match Product ID in body.");
         }
 
-        var existingItem = await _context.InventoryItems.FirstOrDefaultAsync(i => i.ProductId == productId);
-        if (existingItem == null)
+        var exists = await _service.ExistsAsync(productId);
+        if (!exists)
         {
             return NotFound();
         }
 
-        existingItem.ProductName = item.ProductName;
-        existingItem.StockAvailable = item.StockAvailable;
-        existingItem.RecordStock = item.RecordStock;
-
-        try
-        {
-            await _context.SaveChangesAsync();
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            if (!_context.InventoryItems.Any(e => e.ProductId == productId))
-            {
-                return NotFound();
-            }
-            else
-            {
-                throw;
-            }
-        }
-        return NoContent();
+        var ok = await _service.UpdateAsync(productId, item);
+        return ok ? NoContent() : NotFound();
     }
 
     [HttpDelete("{productId}")]
-    public async Task<IActionResult> DeleteInventoryItem(int productId)
+    public async Task<IActionResult> DeleteInventoryItem(decimal productId)
     {
-        var item = await _context.InventoryItems.FirstOrDefaultAsync(i => i.ProductId == productId);
-        if (item == null)
-        {
-            return NotFound();
-        }
-
-        _context.InventoryItems.Remove(item);
-        await _context.SaveChangesAsync();
-        return NoContent();
+        var ok = await _service.DeleteAsync(productId);
+        return ok ? NoContent() : NotFound();
     }
 }

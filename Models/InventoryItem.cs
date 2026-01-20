@@ -1,21 +1,27 @@
 ﻿using System.ComponentModel.DataAnnotations;
-using System.ComponentModel.DataAnnotations.Schema; // <-- Add this
+using System.ComponentModel.DataAnnotations.Schema;
 
-namespace ShopApi.Models;
-
-public class InventoryItem
+namespace ShopApi.Models
 {
-    public int Id { get; set; }
+    public class InventoryItem
+    {
+        [Key]
+        public int Id { get; set; }
 
-    [Required]
-    public int ProductId { get; set; }
+        [Required]
+        // Changed to decimal to match database column type
+        public decimal ProductId { get; set; }
 
-    [Required]
-    [MaxLength(100)]
-    public string ProductName { get; set; } = string.Empty;
+        [Required, StringLength(100)]
+        public string ProductName { get; set; } = string.Empty;
 
-    public int StockAvailable { get; set; }
+        [Column(TypeName = "decimal(18,2)")]
+        public decimal StockAvailable { get; set; }
 
-    [Column(TypeName = "decimal(18, 2)")] // <-- Add this attribute
-    public decimal RecordStock { get; set; }
+        [Column(TypeName = "decimal(18,2)")]
+        public decimal RecordStock { get; set; }
+
+        [Column(TypeName = "decimal(18,2)")]
+        public decimal PricePerPiece { get; set; }
+    }
 }
